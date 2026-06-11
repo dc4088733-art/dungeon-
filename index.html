@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Geometric Dungeon: True Shapes Edition</title>
+    <style>
+        /* Forces the playground grid to lock smoothly into your screen limits */
+        html, body {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            background-color: #0b0c10; /* Rich charcoal arcade backdrop */
+            overflow: hidden;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-family: 'Courier New', Courier, monospace;
+            user-select: none;
+        }
+        #canvas-wrapper {
+            position: relative;
+            width: 100vw;
+            height: 100vh;
+        }
+        canvas {
+            display: block;
+            background-color: #12141c; /* Deep metal-grey arena floor */
+        }
+    </style>
+</head>
+<body>
+
+<div id="canvas-wrapper">
+    <canvas id="gameCanvas"></canvas>
+</div>
+
+<script>
+const canvas = document.getElementById("gameCanvas");
+const ctx = canvas.getContext("2d");
+
+// DYNAMIC RESIZING HOCK: Keeps your visuals aligned across your entire screen resolution
+function resize() {
+    canvas.width = window.innerWidth;
+    canvas.height = window.innerHeight;
+}
+resize();
+window.addEventListener("resize", resize);
+
+let CX = canvas.width / 2;
+let CY = canvas.height / 2;
+let scale = canvas.height / 500;
+
+let player = { x: 0, y: 110 * scale, hp: 100, maxHp: 100, r: 12 * scale, speed: 4.5 * scale };
+let score = 0, gameState = "PLAYING", fountainActive = true, door1Open = false, door2Open = false;
+let bullet = { x: 0, y: -110 * scale, active: true, r: 8 * scale }, keys = {}, combatEffect = { type: "none", timer: 0, x: 0, y: 0 };
+
+// AUTHENTIC GEOMETRIC MONSTERS MATRIX CONFIGURATION
+let enemies = [
+    { x: -30 * scale, y: 120 * scale, name: "Elite Skeleton", hp: 2, color: "#e0e0e0", room: 1, r: 16 * scale, sides: 4 }, // 4-Sided Square
+    { x: 30 * scale, y: 100 * scale, name: "Elite Skeleton", hp: 2, color: "#e0e0e0", room: 1, r: 16 * scale, sides: 4 }, // 4-Sided Square
+    { x: -35 * scale, y: 10 * scale, name: "Hunter Goblin", hp: 2, color: "#39ff14", room: 2, r: 16 * scale, sides: 3 },  // 3-Sided Triangle
+    { x: 40 * scale, y: -10 * scale, name: "Hunter Goblin", hp: 2, color: "#39ff14", room: 2, r: 16 * scale, sides: 3 },  // 3-Sided Triangle
+    { x: 0, y: -110 * scale, name: "Geometric Overlord", hp: 5, color: "#ff007f", room: 3, r: 22 * scale, sides: 5 }     // 5-Sided Pentagon
+];
+
+window.addEventListener("keydown", (e) => {
+    keys[e.key.toLowerCase()] = true;
+    if (gameState === "PLAYING") {
+        if (e.key === " ") triggerDash();
+        if (e.key.toLowerCase() === 'f') triggerAttack("sword", 60 * scale, 1);
+        if (e.key.toLowerCase() === 'e') triggerAttack("pulse", 100 * scale, 2);
+    }
+});
+window.addEventListener("keyup", (e) => { keys[e.key.toLowerCase()] = false; });
+
+function triggerDash() {
+    let mx = 0, my = 0;
+    if (keys['w']) my -= 1; if (keys['s']) my += 1; if (keys['a']) mx -= 1; if (keys['d']) mx += 1;
+    if (mx !== 0 || my !== 0) {
+        let len = Math.sqrt(mx*mx + my*my);
+        player.x += (mx / len) * 45 * scale; player.y += (my / len) * 45 * scale;
+    }
+}
+
+function triggerAttack(type, range, damage) {
+    combatEffect = { type: type, timer: type === "sword" ? 5 : 8, x: player.x, y: player.y };
+    enemies.forEach((enemy, idx) => {
+        if (Math.sqrt((player.x - enemy.x)**2 + (player.y - enemy.y)**2) < range) {
+            enemy.hp -= damage;
+            if (enemy.hp <= 0) { score += 100; enemies.splice(idx, 1); }
+        }
+    });
+}
+
+// THE MATHEMATICAL VECTOR GEOMETRY CHART PLOTTER
+function drawPolygon(cx, cy, radius, sides, color, strokeSize = 3, glowBlur = 0, fillIt = false) {
+    ctx.strokeStyle = color; ctx.lineWidth = strokeSize; ctx.shadowBlur = glowBlur; ctx.shadowColor = color; 
+    if (fillIt) ctx.fillStyle = color;
+    
+    ctx.beginPath();
+    let start = (sides % 2 !== 0) ? (Math.PI / sides) : 0;
+    for (let i = 0; i <= sides; i++) {
+        let a = start + (i * (2 * Math.PI / sides));
+        let tx = cx + radius * Math.cos(a), ty = cy + radius * Math.sin(a);
+        if (i === 0) ctx.moveTo(tx, ty); else ctx.lineTo(tx, ty);
+    }
+    
+    if (fillIt) ctx.fill();
+    else ctx.stroke();
+    
+    ctx.shadowBlur = 0; ctx.lineWidth = 1;
+}
+
+function update() {
+    CX = canvas.width / 2; CY = canvas.height / 2; scale = canvas.height / 500;
+    if (gameState !== "PLAYING") return;
+    if (combatEffect.timer > 0) { combatEffect.timer--; if (combatEffect.timer === 0) combatEffect.type = "none"; }
+
+    let step = 4.5 * scale;
+    if (keys['w']) {
+        let ny = player.y - step;
+        if (!(player.y >= 55*scale && ny < 55*scale && !door1Open) && !(player.y >= -55*scale && ny < -55*scale && !door2Open) && ny >= -170*scale) player.y = ny;
+    }
+    if (keys['s'] && player.y + step <= 170*scale) player.y += step;
+    if (keys['a'] && player.x - step >= -75*scale) player.x -= step;
+    if (keys['d'] && player.x + step <= 75*scale) player.x += step;
+
+    door1Open = !enemies.some(e => e.room === 1); door2Open = !enemies.some(e => e.room === 2);
+
+    enemies.forEach(e => {
+        if (e.name !== "Geometric Overlord" && Math.random() > 0.96) {
+            e.x += (player.x > e.x) ? 3 * scale : -3 * scale; e.y += (player.y > e.y) ? 3 * scale : -3 * scale;
+        }
+    });
+
+    if (enemies.some(e => e.name === "Geometric Overlord") && bullet.active) {
+        let a = Math.atan2(player.y - bullet.y, player.x - bullet.x);
+        bullet.x += 3.2 * scale * Math.cos(a); bullet.y += 3.2 * scale * Math.sin(a);
+        if (Math.sqrt((player.x - bullet.x)**2 + (player.y - bullet.y)**2) < 22 * scale) { player.hp -= 20; bullet.x = 0; bullet.y = -110 * scale; }
+    } else { bullet.active = false; }
+
+    if (fountainActive && Math.sqrt((player.x - (-45 * scale))**2 + (player.y - 0)**2) < 22 * scale) { player.hp = player.maxHp; fountainActive = false; }
+
+    for (let e of enemies) {
+        if (Math.sqrt((player.x - e.x)**2 + (player.y - e.y)**2) < 22 * scale) { player.hp -= (e.name === "Geometric Overlord") ? 0.35 : 0.15; break; }
+    }
+
+    if (player.hp <= 0) { player.hp = 0; gameState = "GAMEOVER"; }
+    else if (enemies.length === 0) { gameState = "VICTORY"; }
+}
+
+function draw() {
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    
+    // Outermost Laser Border Octagon Arena Ring
+    drawPolygon(CX, CY, 185 * scale, 8, "#ff3333", 4, 15);
+    ctx.strokeStyle = "#1f2833"; ctx.lineWidth = 2; ctx.strokeRect(CX - 15 * scale, CY - 170 * scale, 30 * scale, 340 * scale);
+
+    // Glowing Geometric Levels
+    drawPolygon(CX, CY + 110 * scale, 50 * scale, 9, "#b124db", 3, 10); // Room 1: Nonagon Crypt
+    drawPolygon(CX, CY, 52 * scale, 6, "#00ff66", 3, 10);       // Room 2: Hexagon Goblin Den
+    drawPolygon(CX, CY - 110 * scale, 46 * scale, 5, "#00f7ff", 3, 10); // Room 3: Pentagon Boss Room
+
+    ctx.lineWidth = 4; ctx.strokeStyle = "#ffffff";
+    if (!door1Open) { ctx.beginPath(); ctx.moveTo(CX - 15 * scale, CY + 55 * scale); ctx.lineTo(CX + 15 * scale, CY + 55 * scale); ctx.stroke(); }
+    if (!door2Open) { ctx.beginPath(); ctx.moveTo(CX - 15 * scale, CY - 55 * scale); ctx.lineTo(CX + 15 * scale, CY - 55 * scale); ctx.stroke(); }
+
+    if (fountainActive) { ctx.shadowBlur = 10; ctx.shadowColor = "#f1c40f"; ctx.fillStyle = "#f1c40f"; ctx.beginPath(); ctx.arc(CX - 45 * scale, CY, 7 * scale, 0, 2 * Math.PI); ctx.fill(); ctx.shadowBlur = 0; }
+    
+    // Renders custom structural shapes for each unique monster
+    enemies.forEach(e => {
+        drawPolygon(CX + e.x, CY + e.y, e.r, e.sides, e.color, 1, 0, true);
+    });
+
+    if (bullet.active) { ctx.fillStyle = "#ffaa00"; ctx.beginPath(); ctx.arc(CX + bullet.x, CY + bullet.y, bullet.r, 0, 2 * Math.PI); ctx.fill(); }
+
+    // Weapon Animation Render Layer
+    if (combatEffect.type === "sword") {
+        ctx.strokeStyle = "#f39c12"; ctx.lineWidth = 4; ctx.shadowBlur = 12; ctx.shadowColor = "#f39c12"; ctx.beginPath(); ctx.arc(CX + combatEffect.x, CY + combatEffect.y - 10 * scale, 35 * scale, Math.PI, 2 * Math.PI); ctx.stroke();
+    } else if (combatEffect.type === "pulse") {
+        ctx.strokeStyle = "#3498db"; ctx.lineWidth = 3; ctx.shadowBlur = 15; ctx.shadowColor = "#3498db"; ctx.beginPath(); ctx.arc(CX + combatEffect.x, CY + combatEffect.y, (9 - combatEffect.timer) * 11 * scale, 0, 2 * Math.PI); ctx.stroke();
+    }
+    ctx.shadowBlur = 0;
+
+    // Cyan Character Particle Node
+    ctx.fillStyle = "#00f7ff"; ctx.beginPath(); ctx.arc(CX + player.x, CY + player.y, player.r, 0, 2 * Math.PI); ctx.fill();
+
+    // Floating UI Overlay Layer
+    ctx.fillStyle = "#ffffff"; ctx.font = "bold " + (16 * scale) + "px monospace";
+    ctx.fillText("STATUS MATRIX // HP: " + Math.floor(player.hp) + "/" + player.maxHp + " | SCORE: " + score, 40, 45);
+    ctx.fillText("WASD: MOVE | SPACE: DASH | F: SWORD | E: SHOCKWAVE", 40, canvas.height - 40);
+
+    if (gameState !== "PLAYING") {
+        ctx.fillStyle = "rgba(10, 12, 16, 0.9)"; ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.font = "bold " + (28 * scale) + "px monospace";
+        if (gameState === "VICTORY") { ctx.fillStyle = "#00ff66"; ctx.fillText("VICTORY MATRIX CLEAR", CX - 150 * scale, CY); }
+        else { ctx.fillStyle = "#ff0055"; ctx.fillText("SYSTEM FAILURE: GAME OVER", CX - 190 * scale, CY); }
+    }
+}
+
+function engineLoop() { update(); draw(); requestAnimationFrame(engineLoop); }
+engineLoop();
+</script>
+</body>
+</html>
